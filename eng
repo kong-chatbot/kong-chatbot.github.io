@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RMUTT Exam - Tutor Mode with Translation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Kanit:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #003366; --accent: #FF8C00; --bg: #F8FAFC;
+            --text-main: #1E293B; --success: #22C55E; --border: #E2E8F0;
+        }
+        * { box-sizing: border-box; font-family: 'Kanit', sans-serif; }
+        body { background-color: var(--bg); margin: 0; display: flex; height: 100vh; overflow: hidden; }
+
+        /* Sidebar */
+        .sidebar { width: 300px; background: white; border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 20px; }
+        .grid-nav { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; overflow-y: auto; flex-grow: 1; margin-top: 15px; }
+        .grid-item { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #F1F5F9; font-size: 0.85rem; cursor: pointer; border: 1px solid transparent; }
+        .grid-item.answered { background: var(--primary); color: white; }
+        .grid-item.current { border: 2px solid var(--accent); color: var(--accent); font-weight: bold; }
+
+        /* Content Area */
+        .main-content { flex-grow: 1; display: flex; flex-direction: column; }
+        .top-bar { height: 70px; background: white; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 30px; }
+        .exam-area { flex-grow: 1; padding: 40px; overflow-y: auto; display: flex; justify-content: center; }
+        .question-card { max-width: 800px; width: 100%; }
+
+        /* Question & Translation Style */
+        .part-tag { display: inline-block; padding: 4px 12px; background: #E0F2FE; color: #0369A1; border-radius: 20px; font-size: 0.85rem; font-weight: 600; margin-bottom: 10px; }
+        .q-text { font-size: 1.3rem; font-weight: 500; color: var(--text-main); margin-bottom: 10px; }
+        .translation-box { font-size: 1rem; color: #64748B; background: #F1F5F9; padding: 12px; border-radius: 8px; margin-bottom: 25px; display: none; border-left: 4px solid var(--accent); }
+        .translation-box.show { display: block; }
+
+        /* Options */
+        .opt-card { padding: 15px 20px; border: 2px solid var(--border); border-radius: 12px; background: white; cursor: pointer; margin-bottom: 10px; transition: 0.2s; }
+        .opt-card:hover { border-color: var(--primary); }
+        .opt-card.selected { border-color: var(--primary); background: #EFF6FF; }
+        .opt-translate { font-size: 0.9rem; color: #f39c12; margin-top: 5px; display: none; }
+        .opt-translate.show { display: block; }
+
+        /* Controls */
+        .action-footer { height: 80px; background: white; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 40px; }
+        .btn { padding: 12px 25px; border-radius: 10px; border: none; font-weight: 600; cursor: pointer; transition: 0.2s; }
+        .btn-translate { background: #FFF7ED; color: #C2410C; border: 1px solid #FDBA74; margin-right: 10px; }
+        .btn-translate:hover { background: #FFEDD5; }
+        .btn-next { background: var(--primary); color: white; }
+    </style>
+</head>
+<body>
+
+    <aside class="sidebar">
+        <h3 style="margin:0; color: var(--primary);">Exam Navigator</h3>
+        <div class="grid-nav" id="gridNav"></div>
+    </aside>
+
+    <main class="main-content">
+        <header class="top-bar">
+            <div id="partLabel" style="font-weight: 600;">PART 1: CONVERSATION</div>
+            <div id="progressText">ข้อ 1 / 100</div>
+        </header>
+
+        <section class="exam-area">
+            <div class="question-card">
+                <div id="partTag" class="part-tag">Conversation</div>
+                <button class="btn btn-translate" onclick="toggleTranslate()">🌐 แปลภาษา (Translate)</button>
+                
+                <div id="questionText" class="q-text" style="margin-top: 20px;"></div>
+                <div id="qTrans" class="translation-box"></div>
+
+                <div id="optionsList"></div>
+            </div>
+        </section>
+
+        <footer class="action-footer">
+            <button class="btn" onclick="changeQ(-1)">Previous</button>
+            <button class="btn btn-next" id="nextBtn" onclick="changeQ(1)">Next Question</button>
+            <button class="btn btn-next" id="submitBtn" style="display:none; background:var(--success);" onclick="finishExam()">Submit Exam</button>
+        </footer>
+    </main>
+
+<script>
+    // 1. Database 100 ข้อ (ตัวอย่าง 3 รูปแบบ)
+    const baseData = [
+        { 
+            q: "The company's profits have ________ significantly this year.", 
+            qT: "กำไรของบริษัทได้ ________ อย่างมีนัยสำคัญในปีนี้",
+            opts: ["increased", "increasing", "increase", "increases"], 
+            optsT: ["เพิ่มขึ้น (V.ช่อง 3)", "กำลังเพิ่มขึ้น", "เพิ่มขึ้น (V.ปกติ)", "เพิ่มขึ้น (V.เติม s)"],
+            c: 0, tag: "Grammar" 
+        },
+        { 
+            q: "A: Would you mind helping me with this task?<br>B: ________.", 
+            qT: "A: คุณจะรังเกียจไหมถ้าจะช่วยฉันทำงานนี้?<br>B: ________.",
+            opts: ["Yes, I do", "Not at all, I'd be happy to", "Never mind", "You're welcome"], 
+            optsT: ["ใช่ ฉันรังเกียจ", "ไม่เลย ยินดีอย่างยิ่ง", "ไม่เป็นไร (ช่างมันเถอะ)", "ด้วยความยินดี"],
+            c: 1, tag: "Conversation" 
+        },
+        { 
+            q: "Please ________ the documents to the HR department by Friday.", 
+            qT: "กรุณา ________ เอกสารไปยังแผนกบุคคลภายในวันศุกร์นี้",
+            opts: ["submit", "submission", "submitting", "submitted"], 
+            optsT: ["ส่ง (V.)", "การส่ง (N.)", "การส่ง (V.ing)", "ส่งแล้ว (V.2/3)"],
+            c: 0, tag: "Vocabulary" 
+        }
+    ];
+
+    let questions = [];
+    let currentIdx = 0;
+    let userAnswers = new Array(100).fill(null);
+    let isTranslateOn = false;
+
+    // สร้างคำถามสุ่มจนครบ 100
+    for(let i=0; i<100; i++) {
+        let t = baseData[Math.floor(Math.random() * baseData.length)];
+        questions.push({...t, id: i});
+    }
+
+    function init() { renderGrid(); renderQuestion(); }
+
+    function renderGrid() {
+        const grid = document.getElementById('gridNav');
+        grid.innerHTML = questions.map((_, i) => `
+            <div class="grid-item ${userAnswers[i] !== null ? 'answered' : ''} ${currentIdx === i ? 'current' : ''}" 
+                 onclick="jumpTo(${i})">${i + 1}</div>
+        `).join('');
+    }
+
+    function renderQuestion() {
+        const q = questions[currentIdx];
+        document.getElementById('partTag').innerText = q.tag;
+        document.getElementById('progressText').innerText = `ข้อ ${currentIdx + 1} / 100`;
+        document.getElementById('questionText').innerHTML = q.q;
+        document.getElementById('qTrans').innerHTML = `<strong>แปล:</strong> ${q.qT}`;
+        
+        // คุมสถานะการแปล
+        document.getElementById('qTrans').className = isTranslateOn ? "translation-box show" : "translation-box";
+
+        const list = document.getElementById('optionsList');
+        list.innerHTML = q.opts.map((opt, i) => `
+            <div class="opt-card ${userAnswers[currentIdx] === i ? 'selected' : ''}" onclick="selectAnswer(${i})">
+                <div style="font-weight:600;">${String.fromCharCode(65 + i)}. ${opt}</div>
+                <div class="opt-translate ${isTranslateOn ? 'show' : ''}">${q.optsT[i]}</div>
+            </div>
+        `).join('');
+
+        document.getElementById('nextBtn').style.display = currentIdx === 99 ? 'none' : 'block';
+        document.getElementById('submitBtn').style.display = currentIdx === 99 ? 'block' : 'none';
+    }
+
+    function toggleTranslate() {
+        isTranslateOn = !isTranslateOn;
+        renderQuestion();
+    }
+
+    function selectAnswer(i) {
+        userAnswers[currentIdx] = i;
+        renderGrid();
+        renderQuestion();
+    }
+
+    function jumpTo(i) { currentIdx = i; renderQuestion(); renderGrid(); }
+    
+    function changeQ(dir) {
+        if(currentIdx + dir >= 0 && currentIdx + dir < 100) {
+            currentIdx += dir;
+            renderQuestion();
+            renderGrid();
+        }
+    }
+
+    function finishExam() {
+        let score = userAnswers.reduce((acc, ans, i) => acc + (ans === questions[i].c ? 1 : 0), 0);
+        alert(`สรุปคะแนน: ${score} / 100`);
+        location.reload();
+    }
+
+    init();
+</script>
+</body>
+</html>
